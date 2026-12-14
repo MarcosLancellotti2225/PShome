@@ -1520,3 +1520,19 @@ button {
     margin-top: auto;
 }
 
+
+/* ── Filtros del dashboard de brandings ── */
+.brandings-filters {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+.brandings-search, .brandings-sort {
+    padding: 8px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 13px;
+    background: white;
+}
+.brandings-search { flex: 1 1 240px; min-width: 200px; }

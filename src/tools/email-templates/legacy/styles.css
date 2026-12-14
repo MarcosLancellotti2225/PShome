@@ -1523,6 +1523,22 @@
 }
 
 
+/* ── Filtros del dashboard de brandings ── */
+.lg-email-templates .brandings-filters {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+.lg-email-templates .brandings-search, .lg-email-templates .brandings-sort {
+    padding: 8px 12px;
+    border: 1px solid #b7c4c4;
+    border-radius: 8px;
+    font-size: 13px;
+    background: white;
+}
+.lg-email-templates .brandings-search { flex: 1 1 240px; min-width: 200px; }
+
 
 
 /* Ajustes para correr dentro de la app */
