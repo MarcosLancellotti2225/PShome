@@ -627,6 +627,7 @@ async function goToEditorExisting(brandingId) {
 
     const templatesArr = branding.templates || [];
     const firstTplName = templatesArr.length > 0 ? templatesArr[0].name : null;
+    showOriginalPreview = false;
     const shownName = branding.name || firstTplName || 'Sin nombre';
     document.getElementById('editorBrandingName').value = shownName;
     // Si el branding no tiene nombre propio, el que se muestra es solo una referencia: no se envia.
@@ -1052,6 +1053,12 @@ function updateTemplateDropdownLabels() {
 async function saveTemplateToAPI() {
     let templateType = document.getElementById('templateType').value;
 
+    // Modo HTML original: se envia el HTML tal cual, sin validar el contenido del editor
+    if (isOriginalMode() && !isNewBranding && selectedBrandingId) {
+        showConfirmPushModal('PATCH', templateType, document.getElementById('editorBrandingName').value, selectedBrandingId);
+        return;
+    }
+
     const textareaContent = document.getElementById('emailContent').value;
 
     // Auto-detectar tipo de template basado en el botón usado en el contenido
@@ -1128,7 +1135,11 @@ function showConfirmPushModal(method, templateType, brandingName, brandingId) {
     const methodClass = method.toLowerCase();
 
     let details = '';
-    const lost = method === 'PATCH' ? editorWouldLose(templateType) : null;
+    const lost = method === 'PATCH' && !isOriginalMode() ? editorWouldLose(templateType) : null;
+    if (method === 'PATCH' && isOriginalMode()) {
+        details += '<div style="margin-bottom: 12px; padding: 10px 12px; border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 6px; color: #166534; font-size: 12px; line-height: 1.5;">' +
+            '<strong>Modo HTML original:</strong> se guarda el HTML del template tal cual (sin regenerarlo desde el editor).</div>';
+    }
     if (lost) {
         details += '<div style="margin-bottom: 12px; padding: 10px 12px; border: 1px solid #fecaca; background: #fef2f2; border-radius: 6px; color: #991b1b; font-size: 12px; line-height: 1.5;">' +
             '<strong>Ojo: se va a reemplazar el HTML original.</strong> El editor regenera el email y no conserva todo lo que tiene el template guardado' +
@@ -1462,7 +1473,7 @@ async function createNewBranding(templateType) {
 }
 
 async function updateExistingBranding(brandingId, templateType) {
-    let html = generateHTML();
+    let html = currentEmailHTML();
     // Siempre minificar para reducir tamaño del body
     html = minifyHTML(html);
 
@@ -3531,21 +3542,60 @@ function originalTemplateHTML() {
     return selectedBrandingTemplates[type] || '';
 }
 
+// Modo HTML original: se trabaja y se guarda el HTML del template tal cual esta en Signaturit,
+// sin regenerarlo desde el editor (conserva imagenes, tablas y estilos propios).
+function isOriginalMode() {
+    return showOriginalPreview && !!originalTemplateHTML();
+}
+
+function currentEmailHTML() {
+    return isOriginalMode() ? originalTemplateHTML() : generateHTML();
+}
+
 function toggleOriginalPreview() {
     showOriginalPreview = !showOriginalPreview;
+    if (showOriginalPreview) {
+        showToast('Modo HTML original: se guarda tal cual. Lo del panel izquierdo no se aplica; usa "Editar HTML".');
+    }
     updatePreview();
+}
+
+function openOriginalHtmlEditor() {
+    const html = originalTemplateHTML();
+    if (!html) return;
+    document.getElementById('originalHtmlText').value = html;
+    document.getElementById('originalHtmlModal').classList.add('show');
+}
+
+function closeOriginalHtmlEditor() {
+    document.getElementById('originalHtmlModal').classList.remove('show');
+}
+
+function applyOriginalHtml() {
+    const type = document.getElementById('templateType').value;
+    const value = document.getElementById('originalHtmlText').value;
+    if (!value.trim()) {
+        showToast('El HTML no puede quedar vacio');
+        return;
+    }
+    selectedBrandingTemplates[type] = value;
+    closeOriginalHtmlEditor();
+    updatePreview();
+    showToast('HTML aplicado (todavia no se envio a Signaturit)');
 }
 
 function updatePreview() {
     updateSaveBar();
     const frame = document.getElementById('previewFrame');
     if (frame) {
-        let html = (showOriginalPreview && originalTemplateHTML()) || generateHTML();
+        let html = currentEmailHTML();
         const btnOriginal = document.getElementById('btnOriginalPreview');
         if (btnOriginal) {
             btnOriginal.style.display = originalTemplateHTML() ? '' : 'none';
-            btnOriginal.textContent = showOriginalPreview ? 'Ver editor' : 'Ver original';
+            btnOriginal.textContent = isOriginalMode() ? 'Volver al editor' : 'HTML original';
         }
+        const btnEditHtml = document.getElementById('btnEditOriginalHtml');
+        if (btnEditHtml) btnEditHtml.style.display = isOriginalMode() ? '' : 'none';
 
         // Reemplazar magic words con valores de preview
         const emailButtonText = document.getElementById('emailButtonText').value.trim();
@@ -3583,7 +3633,7 @@ function updatePreview() {
 // ═══════════════════════════════════
 
 async function copyToClipboard() {
-    let html = generateHTML();
+    let html = currentEmailHTML();
     const shouldMinify = document.getElementById('minifyHTML').checked;
 
     if (shouldMinify) {
@@ -3599,7 +3649,7 @@ async function copyToClipboard() {
 }
 
 function downloadHTML() {
-    let html = generateHTML();
+    let html = currentEmailHTML();
     const shouldMinify = document.getElementById('minifyHTML').checked;
 
     if (shouldMinify) {
@@ -3719,6 +3769,7 @@ function initEditorListeners() {
     // Los templates originales de la API se preservan intactos en selectedBrandingTemplates.
     // Solo se actualizan cuando el usuario hace "Guardar" explícitamente.
     document.getElementById('templateType').addEventListener('change', function() {
+        showOriginalPreview = false;
         const newType = this.value;
         this._previousValue = newType;
 
