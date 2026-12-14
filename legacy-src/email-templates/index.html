@@ -972,7 +972,8 @@ window.addEventListener('message', function(event) {
                         <button class="preview-tab" id="tabBrandingPreview" onclick="switchPreviewTab('branding')">App Branding Preview</button>
                     </div>
                     <div class="preview-toolbar-actions">
-                        <button class="toolbar-btn" id="btnOriginalPreview" onclick="toggleOriginalPreview()" title="Ver el HTML tal como esta guardado en Signaturit" style="display:none">Ver original</button>
+                        <button class="toolbar-btn" id="btnEditOriginalHtml" onclick="openOriginalHtmlEditor()" title="Editar el HTML original del template" style="display:none">Editar HTML</button>
+                        <button class="toolbar-btn" id="btnOriginalPreview" onclick="toggleOriginalPreview()" title="Trabajar con el HTML tal como esta guardado en Signaturit, sin regenerarlo" style="display:none">HTML original</button>
                         <button class="toolbar-btn" id="btnMobilePreview" onclick="toggleMobilePreview()" title="Vista mobile 375px">Mobile</button>
                         <button class="toolbar-btn" onclick="refreshCurrentPreview()">Refrescar</button>
                         <button class="toolbar-btn toolbar-btn-primary" onclick="copyToClipboard()">Copiar HTML</button>
@@ -1052,6 +1053,21 @@ window.addEventListener('message', function(event) {
             <div class="confirm-push-buttons">
                 <button class="btn-secondary" onclick="closeConfirmPushModal()">Cancelar</button>
                 <button class="btn-confirm-push" id="btnConfirmPush" onclick="executeConfirmedPush()">Confirmar y Enviar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal editar HTML original -->
+    <div class="modal" id="originalHtmlModal">
+        <div class="modal-content" style="max-width: 900px; width: 92vw;">
+            <div class="modal-header">
+                <h2>Editar HTML original</h2>
+                <button class="close-modal" onclick="closeOriginalHtmlEditor()">&times;</button>
+            </div>
+            <textarea id="originalHtmlText" spellcheck="false" style="width: 100%; min-height: 55vh; font-family: monospace; font-size: 12px; box-sizing: border-box;"></textarea>
+            <div class="confirm-push-buttons">
+                <button class="btn-secondary" onclick="closeOriginalHtmlEditor()">Cancelar</button>
+                <button class="btn-confirm-push" onclick="applyOriginalHtml()">Aplicar</button>
             </div>
         </div>
     </div>
