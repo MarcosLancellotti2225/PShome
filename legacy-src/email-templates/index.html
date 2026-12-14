@@ -63,6 +63,16 @@
                 </div>
             </header>
 
+            <div class="brandings-filters">
+                <input type="search" id="brandingSearch" class="brandings-search" placeholder="Buscar por nombre o ID" oninput="setBrandingSearch(this.value)">
+                <select id="brandingSort" class="brandings-sort" onchange="setBrandingSort(this.value)" title="Ordenar">
+                    <option value="name">Orden: nombre (A-Z)</option>
+                    <option value="templates">Orden: mas templates configurados</option>
+                    <option value="recent">Orden: mas nuevos primero</option>
+                    <option value="api">Orden: como llegan de Signaturit</option>
+                </select>
+            </div>
+
             <div id="brandingsGrid" class="brandings-grid"></div>
 
             <div id="pagination" class="pagination"></div>
@@ -962,6 +972,7 @@ window.addEventListener('message', function(event) {
                         <button class="preview-tab" id="tabBrandingPreview" onclick="switchPreviewTab('branding')">App Branding Preview</button>
                     </div>
                     <div class="preview-toolbar-actions">
+                        <button class="toolbar-btn" id="btnOriginalPreview" onclick="toggleOriginalPreview()" title="Ver el HTML tal como esta guardado en Signaturit" style="display:none">Ver original</button>
                         <button class="toolbar-btn" id="btnMobilePreview" onclick="toggleMobilePreview()" title="Vista mobile 375px">Mobile</button>
                         <button class="toolbar-btn" onclick="refreshCurrentPreview()">Refrescar</button>
                         <button class="toolbar-btn toolbar-btn-primary" onclick="copyToClipboard()">Copiar HTML</button>

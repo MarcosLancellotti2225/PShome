@@ -523,6 +523,8 @@ let selectedBrandingId = null;
 let selectedBrandingTemplates = {}; // {templateName: htmlContent}
 let isNewBranding = false;
 let currentPage = 1;
+let brandingSort = 'name';
+let brandingSearch = '';
 const ITEMS_PER_PAGE = 10;
 
 // ── Proxy (Edge Function en Supabase) ──
@@ -630,14 +632,6 @@ async function goToEditorExisting(brandingId) {
     document.getElementById('newBrandingNameGroup').style.display = 'none';
     document.getElementById('templateTypeGroup').style.display = '';
 
-    // Cargar colores del branding si existen
-    if (branding.text_color) {
-        setColorField('textColor', branding.text_color);
-    }
-    if (branding.layout_color) {
-        setColorField('bgColor', branding.layout_color);
-    }
-
     initEditorListeners();
     showView('viewEditor');
 
@@ -684,13 +678,8 @@ async function goToEditorExisting(brandingId) {
             updatePreview();
         }
 
-        // Actualizar colores desde el branding completo
-        if (fullBranding.text_color) {
-            setColorField('textColor', fullBranding.text_color);
-        }
-        if (fullBranding.layout_color) {
-            setColorField('bgColor', fullBranding.layout_color);
-        }
+        // text_color y layout_color son de la app de firma: se cargan en "App Branding"
+        // (loadBrandingAppParams) y no se mezclan con los colores del email.
 
         // Cargar parametros de branding app
         loadBrandingAppParams(fullBranding);
@@ -765,20 +754,63 @@ function hideLoginError() {
 //  DASHBOARD: RENDER BRANDINGS
 // ═══════════════════════════════════
 
+function brandingDisplayName(b) {
+    const templatesArray = b.templates || [];
+    const firstTemplateName = templatesArray.length > 0 ? templatesArray[0].name : null;
+    return b.name || firstTemplateName || 'Sin nombre';
+}
+
+function configuredTemplateCount(b) {
+    const map = {};
+    (b.templates || []).forEach(t => { if (t && t.name) map[normalizeTemplateName(t.name)] = t.content || ''; });
+    return ALL_TEMPLATE_TYPES.filter(t => map[t]).length;
+}
+
+// Lista filtrada y ordenada para el dashboard. Los que no tienen nombre propio van al final.
+function getVisibleBrandings() {
+    const q = brandingSearch.trim().toLowerCase();
+    let list = apiBrandings.filter(b => !q || brandingDisplayName(b).toLowerCase().includes(q) || String(b.id).toLowerCase().includes(q));
+    const byName = (a, b) => {
+        const an = a.name ? 0 : 1, bn = b.name ? 0 : 1;
+        if (an !== bn) return an - bn;
+        return brandingDisplayName(a).localeCompare(brandingDisplayName(b), 'es', { sensitivity: 'base', numeric: true }) ||
+            String(a.id).localeCompare(String(b.id));
+    };
+    list = list.slice();
+    if (brandingSort === 'templates') list.sort((a, b) => configuredTemplateCount(b) - configuredTemplateCount(a) || byName(a, b));
+    else if (brandingSort === 'recent') list.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')) || byName(a, b));
+    else if (brandingSort === 'api') { /* orden original de la API */ }
+    else list.sort(byName);
+    return list;
+}
+
+function setBrandingSort(value) {
+    brandingSort = value;
+    currentPage = 1;
+    renderBrandingsPage();
+}
+
+function setBrandingSearch(value) {
+    brandingSearch = value;
+    currentPage = 1;
+    renderBrandingsPage();
+}
+
 function renderBrandingsPage() {
     const grid = document.getElementById('brandingsGrid');
-    const totalPages = Math.max(1, Math.ceil(apiBrandings.length / ITEMS_PER_PAGE));
+    const visibleBrandings = getVisibleBrandings();
+    const totalPages = Math.max(1, Math.ceil(visibleBrandings.length / ITEMS_PER_PAGE));
 
     if (currentPage > totalPages) currentPage = totalPages;
 
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
     const end = start + ITEMS_PER_PAGE;
-    const pageBrandings = apiBrandings.slice(start, end);
+    const pageBrandings = visibleBrandings.slice(start, end);
 
     if (pageBrandings.length === 0) {
         grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 60px 20px; color: #9ca3af;">' +
-            '<p style="font-size: 16px; margin-bottom: 8px;">No hay brandings</p>' +
-            '<p style="font-size: 13px;">Crea uno nuevo para empezar</p>' +
+            '<p style="font-size: 16px; margin-bottom: 8px;">' + (brandingSearch ? 'No hay brandings con esa busqueda' : 'No hay brandings') + '</p>' +
+            '<p style="font-size: 13px;">' + (brandingSearch ? 'Proba con otro nombre o ID' : 'Crea uno nuevo para empezar') + '</p>' +
             '</div>';
         renderPagination(totalPages);
         return;
@@ -787,8 +819,7 @@ function renderBrandingsPage() {
     let html = '';
     pageBrandings.forEach(b => {
         const templatesArray = b.templates || [];
-        const firstTemplateName = templatesArray.length > 0 ? templatesArray[0].name : null;
-        const name = b.name || firstTemplateName || 'Sin nombre';
+        const name = brandingDisplayName(b);
         const initial = name.charAt(0).toUpperCase();
 
         // Convertir array [{name, content}] a map {name: content} (normalizando nombres)
@@ -979,13 +1010,6 @@ async function loadTemplateFromAPI() {
             showToast('Este branding no tiene templates');
         }
 
-        if (branding.text_color) {
-            setColorField('textColor', branding.text_color);
-        }
-        if (branding.layout_color) {
-            setColorField('bgColor', branding.layout_color);
-        }
-
         // Cargar parametros de branding app
         loadBrandingAppParams(branding);
 
@@ -1080,12 +1104,36 @@ async function saveTemplateToAPI() {
     }
 }
 
+// Qué tiene el HTML guardado que el editor no conserva al regenerarlo (imágenes, líneas).
+function editorWouldLose(templateType) {
+    const original = selectedBrandingTemplates[templateType];
+    if (!original) return null;
+    const parser = new DOMParser();
+    const o = parser.parseFromString(original, 'text/html');
+    const g = parser.parseFromString(generateHTML(), 'text/html');
+    const srcsOf = (d) => Array.from(d.querySelectorAll('img')).map(i => i.getAttribute('src') || '');
+    const kept = new Set(srcsOf(g));
+    const lostImgs = [...new Set(srcsOf(o))].filter(src => src && !kept.has(src));
+    const lostHr = Math.max(0, o.querySelectorAll('hr').length - g.querySelectorAll('hr').length);
+    if (!lostImgs.length && !lostHr) return null;
+    return { lostImgs, lostHr };
+}
+
 function showConfirmPushModal(method, templateType, brandingName, brandingId) {
     const env = document.getElementById('apiEnvironment').value;
     const envLabel = env === 'production' ? 'PRODUCTION' : 'Sandbox';
     const methodClass = method.toLowerCase();
 
-    let details = '<div style="margin-bottom: 10px;">' +
+    let details = '';
+    const lost = method === 'PATCH' ? editorWouldLose(templateType) : null;
+    if (lost) {
+        details += '<div style="margin-bottom: 12px; padding: 10px 12px; border: 1px solid #fecaca; background: #fef2f2; border-radius: 6px; color: #991b1b; font-size: 12px; line-height: 1.5;">' +
+            '<strong>Ojo: se va a reemplazar el HTML original.</strong> El editor regenera el email y no conserva todo lo que tiene el template guardado' +
+            (lost.lostImgs.length ? '<br>Imagenes que se pierden (' + lost.lostImgs.length + '): ' + escapeHTML(lost.lostImgs.join(', ')) : '') +
+            (lost.lostHr ? '<br>Lineas separadoras que se pierden: ' + lost.lostHr : '') +
+            '<br>Si no queres perderlas, cancela y usa "Ver original" para comparar.</div>';
+    }
+    details += '<div style="margin-bottom: 10px;">' +
         '<span class="confirm-label">Accion:</span> ' +
         '<span class="confirm-method ' + methodClass + '">' + method + '</span> ' +
         (method === 'POST' ? 'Crear nuevo branding' : 'Actualizar branding existente') +
@@ -2283,7 +2331,8 @@ function parseHTMLTemplate(htmlString) {
     const logoImg = doc.querySelector('img[alt="Logo"]') ||
                    doc.querySelector('img[alt="logo"]') ||
                    doc.querySelector('td[style*="padding:30px"] img') ||
-                   doc.querySelector('td[style*="padding:20px"] img:not([alt="LinkedIn"]):not([alt="Twitter"]):not([alt="Instagram"]):not([alt="Facebook"])');
+                   doc.querySelector('td[style*="padding:20px"] img:not([alt="LinkedIn"]):not([alt="Twitter"]):not([alt="Instagram"]):not([alt="Facebook"])') ||
+                   doc.querySelector('img:not([alt="LinkedIn"]):not([alt="Twitter"]):not([alt="Instagram"]):not([alt="Facebook"])');
 
     if (logoImg) {
         const logoSrc = logoImg.getAttribute('src');
@@ -2334,38 +2383,30 @@ function parseHTMLTemplate(htmlString) {
         }
     }
 
-    // Container colors
-    const tables = doc.querySelectorAll('table[bgcolor], table[style*="background"]');
-    if (tables.length > 0) {
-        for (let table of tables) {
-            const bgcolor = table.getAttribute('bgcolor');
-            const style = table.getAttribute('style') || '';
-
-            const parsedBg = parseColor(bgcolor);
-            if (parsedBg) {
-                document.getElementById('containerColor').value = parsedBg.hex;
-                document.getElementById('containerColorValue').value = parsedBg.hex;
-                document.getElementById('containerColorOpacity').value = parsedBg.opacity;
-                const opLabel = document.getElementById('containerColorOpacityValue');
-                if (opLabel) opLabel.textContent = parsedBg.opacity;
-                extractedSomething = true;
-                break;
-            }
-
-            const bgMatch = style.match(/background(?:-color)?:\s*([^;]+)/);
-            if (bgMatch) {
-                const parsedStyle = parseColor(bgMatch[1]);
-                if (parsedStyle) {
-                    document.getElementById('containerColor').value = parsedStyle.hex;
-                    document.getElementById('containerColorValue').value = parsedStyle.hex;
-                    document.getElementById('containerColorOpacity').value = parsedStyle.opacity;
-                    const opLabel = document.getElementById('containerColorOpacityValue');
-                    if (opLabel) opLabel.textContent = parsedStyle.opacity;
-                    extractedSomething = true;
-                    break;
-                }
-            }
-        }
+    // Container colors: se toma el fondo de la tabla que tiene el texto del email
+    // (no la primera con fondo, que suele ser una franja decorativa).
+    const tables = Array.from(doc.querySelectorAll('table[bgcolor], table[style*="background"]'));
+    const tableBg = (table) => {
+        const parsedBg = parseColor(table.getAttribute('bgcolor'));
+        if (parsedBg) return parsedBg;
+        const bgMatch = (table.getAttribute('style') || '').match(/background(?:-color)?:\s*([^;]+)/);
+        return bgMatch ? parseColor(bgMatch[1]) : null;
+    };
+    const withBg = tables.filter(t => tableBg(t));
+    if (withBg.length > 0) {
+        let best = withBg[0];
+        let bestLen = -1;
+        withBg.forEach(t => {
+            const len = (t.textContent || '').replace(/\s+/g, '').length;
+            if (len > bestLen) { best = t; bestLen = len; }
+        });
+        const parsed = tableBg(best);
+        document.getElementById('containerColor').value = parsed.hex;
+        document.getElementById('containerColorValue').value = parsed.hex;
+        document.getElementById('containerColorOpacity').value = parsed.opacity;
+        const opLabel = document.getElementById('containerColorOpacityValue');
+        if (opLabel) opLabel.textContent = parsed.opacity;
+        extractedSomething = true;
     }
 
     // Border color & text color from main container table
@@ -2413,6 +2454,24 @@ function parseHTMLTemplate(htmlString) {
         const colorMatch = pStyle.match(/(?<![a-z-])color:\s*([^;]+)/);
         if (colorMatch) {
             const parsedTxt = parseColor(colorMatch[1]);
+            if (parsedTxt) {
+                textColorFound = true;
+                document.getElementById('textColor').value = parsedTxt.hex;
+                document.getElementById('textColorValue').value = parsedTxt.hex;
+                document.getElementById('textColorOpacity').value = parsedTxt.opacity;
+                const opLabel = document.getElementById('textColorOpacityValue');
+                if (opLabel) opLabel.textContent = parsedTxt.opacity;
+            }
+        }
+    }
+
+    // Si no se encontró por los selectores conocidos: primer td con color propio y texto
+    if (!textColorFound) {
+        const tdWithColor = Array.from(doc.querySelectorAll('td[style*="color"]')).find(td =>
+            /(?<![a-z-])color:/.test(td.getAttribute('style') || '') && (td.textContent || '').trim().length > 20);
+        if (tdWithColor) {
+            const m = (tdWithColor.getAttribute('style') || '').match(/(?<![a-z-])color:\s*([^;]+)/);
+            const parsedTxt = m && parseColor(m[1]);
             if (parsedTxt) {
                 document.getElementById('textColor').value = parsedTxt.hex;
                 document.getElementById('textColorValue').value = parsedTxt.hex;
@@ -3423,11 +3482,59 @@ function toggleMobilePreview() {
 //  PREVIEW
 // ═══════════════════════════════════
 
+// La vista previa va siempre en un iframe: el HTML del email trae su propio <style>
+// (body, fuentes, media queries) y sin aislarlo pisaba los estilos de toda la app.
+function renderPreviewInIframe(frame, html) {
+    let iframe = frame.querySelector('iframe.email-preview-iframe');
+    if (!iframe) {
+        frame.innerHTML = '';
+        iframe = document.createElement('iframe');
+        iframe.className = 'email-preview-iframe';
+        iframe.title = 'Vista previa del email';
+        iframe.style.width = '100%';
+        iframe.style.border = 'none';
+        iframe.style.display = 'block';
+        iframe.style.minHeight = '320px';
+        frame.appendChild(iframe);
+    }
+    const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+    iframeDoc.open();
+    iframeDoc.write(html);
+    iframeDoc.close();
+    const adjustHeight = () => {
+        const h = iframeDoc.documentElement.scrollHeight || iframeDoc.body.scrollHeight;
+        if (h) iframe.style.height = h + 'px';
+    };
+    iframe.onload = adjustHeight;
+    iframeDoc.querySelectorAll('img').forEach(img => img.addEventListener('load', adjustHeight));
+    setTimeout(adjustHeight, 100);
+    setTimeout(adjustHeight, 500);
+}
+
+let showOriginalPreview = false;
+
+// HTML del template tal como está guardado en Signaturit (solo branding existente).
+function originalTemplateHTML() {
+    if (isNewBranding || !selectedBrandingId) return '';
+    const type = document.getElementById('templateType').value;
+    return selectedBrandingTemplates[type] || '';
+}
+
+function toggleOriginalPreview() {
+    showOriginalPreview = !showOriginalPreview;
+    updatePreview();
+}
+
 function updatePreview() {
     updateSaveBar();
     const frame = document.getElementById('previewFrame');
     if (frame) {
-        let html = generateHTML();
+        let html = (showOriginalPreview && originalTemplateHTML()) || generateHTML();
+        const btnOriginal = document.getElementById('btnOriginalPreview');
+        if (btnOriginal) {
+            btnOriginal.style.display = originalTemplateHTML() ? '' : 'none';
+            btnOriginal.textContent = showOriginalPreview ? 'Ver editor' : 'Ver original';
+        }
 
         // Reemplazar magic words con valores de preview
         const emailButtonText = document.getElementById('emailButtonText').value.trim();
@@ -3456,29 +3563,7 @@ function updatePreview() {
             html = html.replace(/\{\{logo\}\}/g, 'Logo');
         }
 
-        if (isMobilePreview) {
-            // Use iframe so media queries fire based on iframe width, not browser viewport
-            frame.innerHTML = '';
-            const iframe = document.createElement('iframe');
-            iframe.style.width = '100%';
-            iframe.style.border = 'none';
-            iframe.style.display = 'block';
-            frame.appendChild(iframe);
-            const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
-            iframeDoc.open();
-            iframeDoc.write(html);
-            iframeDoc.close();
-            // Auto-adjust iframe height to content
-            const adjustHeight = () => {
-                const h = iframeDoc.documentElement.scrollHeight || iframeDoc.body.scrollHeight;
-                iframe.style.height = h + 'px';
-            };
-            iframe.onload = adjustHeight;
-            setTimeout(adjustHeight, 100);
-            setTimeout(adjustHeight, 500);
-        } else {
-            frame.innerHTML = html;
-        }
+        renderPreviewInIframe(frame, html);
     }
 }
 
