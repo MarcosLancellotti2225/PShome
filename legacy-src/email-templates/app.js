@@ -627,7 +627,10 @@ async function goToEditorExisting(brandingId) {
 
     const templatesArr = branding.templates || [];
     const firstTplName = templatesArr.length > 0 ? templatesArr[0].name : null;
-    document.getElementById('editorBrandingName').value = branding.name || firstTplName || 'Sin nombre';
+    const shownName = branding.name || firstTplName || 'Sin nombre';
+    document.getElementById('editorBrandingName').value = shownName;
+    // Si el branding no tiene nombre propio, el que se muestra es solo una referencia: no se envia.
+    brandingNameFallback = branding.name ? null : shownName;
     document.getElementById('editorBrandingId').textContent = branding.id;
     document.getElementById('newBrandingNameGroup').style.display = 'none';
     document.getElementById('templateTypeGroup').style.display = '';
@@ -1174,7 +1177,7 @@ function showConfirmPushModal(method, templateType, brandingName, brandingId) {
         '<div style="margin-top: 6px; font-size: 11px; font-family: monospace; color: #6b7280;">';
 
     if (method === 'PATCH') {
-        const nameVal = document.getElementById('editorBrandingName').value.trim();
+        const nameVal = brandingNameToSend();
         if (nameVal) {
             details += '<div style="margin-bottom: 3px;"><span style="color: #374151;">name:</span> ' + escapeHTML(nameVal) + '</div>';
         }
@@ -1466,7 +1469,7 @@ async function updateExistingBranding(brandingId, templateType) {
     // Actualizar el template actual en memoria antes de guardar
     selectedBrandingTemplates[templateType] = html;
 
-    const brandingName = document.getElementById('editorBrandingName').value.trim();
+    const brandingName = brandingNameToSend();
     const appParams = collectBrandingAppParams();
     const patchUrl = '/brandings/' + brandingId + '.json';
 
@@ -3512,6 +3515,14 @@ function renderPreviewInIframe(frame, html) {
 }
 
 let showOriginalPreview = false;
+let brandingNameFallback = null; // nombre mostrado cuando el branding no tiene uno propio
+
+// Nombre a enviar a Signaturit: vacio si es el de referencia y no lo editaste.
+function brandingNameToSend() {
+    const value = document.getElementById('editorBrandingName').value.trim();
+    if (value && brandingNameFallback !== null && value === brandingNameFallback) return '';
+    return value;
+}
 
 // HTML del template tal como está guardado en Signaturit (solo branding existente).
 function originalTemplateHTML() {
