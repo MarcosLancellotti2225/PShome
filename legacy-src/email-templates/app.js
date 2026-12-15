@@ -1998,6 +1998,11 @@ function generateHTML() {
             htmlParts.push(buildMagicWordButtonHTML('{{validate_button}}'));
         } else if (rawText.includes('{{dashboard_button}}')) {
             htmlParts.push(buildMagicWordButtonHTML('{{dashboard_button}}'));
+        } else if (parseImageToken(rawText)) {
+            const im = parseImageToken(rawText);
+            const attrW = im.width ? ' width="' + im.width.replace(/px$/, '') + '"' : '';
+            const attrH = im.height ? ' height="' + im.height.replace(/px$/, '') + '"' : '';
+            htmlParts.push(`              <p style="margin:0 0 20px 0;"><img src="${im.src}" alt=""${attrW}${attrH} style="display:block;border:0;max-width:100%;${im.width ? 'width:' + im.width + ';' : ''}${im.height ? 'height:' + im.height + ';' : ''}"></p>`);
         } else if (rawText.trim() === '---') {
             htmlParts.push(`<hr style="border:0;border-top:1px solid #e0e0e0;margin:16px 0;">`);
         } else if (/^(\{(?!\{)[^}]*\}\s*)?[-•]\s/.test(line)) {
@@ -2268,6 +2273,7 @@ function parseEmailContentOnly(htmlString) {
         if (node.nodeType === Node.TEXT_NODE) return node.textContent;
         if (node.nodeName === 'BR') return '\n';
         if (node.nodeName === 'HR') return '---\n';
+        if (node.nodeName === 'IMG') return imageToToken(node);
         if (node.classList && node.classList.contains('miboton')) {
             var btnText = node.textContent.trim();
             if (btnText.includes('{{email_button}}')) return '{{email_button}}';
@@ -2319,6 +2325,28 @@ function parseEmailContentOnly(htmlString) {
 
     emailContent = emailContent.split('\n').map(l => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
     document.getElementById('emailContent').value = emailContent;
+}
+
+// Imagenes dentro del cuerpo del email: se escriben como una linea  [img: URL | ancho | alto]
+// (el ancho y el alto son opcionales). El logo de arriba tiene su propio campo y no se repite aca.
+function imageToToken(node) {
+    const src = (node.getAttribute('src') || '').trim();
+    if (!src || src.startsWith('data:')) return '';
+    const logoField = document.getElementById('logoUrl');
+    if (logoField && logoField.value.trim() === src) return '';
+    const w = (node.getAttribute('width') || (node.style && node.style.width) || '').replace(/px$/, '');
+    const h = (node.getAttribute('height') || (node.style && node.style.height) || '').replace(/px$/, '');
+    let token = '[img: ' + src;
+    if (w || h) token += ' | ' + (w || 'auto');
+    if (h) token += ' | ' + h;
+    return '\n' + token + ']\n';
+}
+
+function parseImageToken(line) {
+    const m = line.trim().match(/^\[img:\s*([^\]|]+?)\s*(?:\|\s*([^\]|]*?)\s*(?:\|\s*([^\]|]*?)\s*)?)?\]$/i);
+    if (!m) return null;
+    const dim = (v) => (v && v !== 'auto') ? (/^\d+$/.test(v) ? v + 'px' : v) : '';
+    return { src: m[1], width: dim(m[2]), height: dim(m[3]) };
 }
 
 function parseHTMLTemplate(htmlString) {
@@ -2652,6 +2680,9 @@ function parseHTMLTemplate(htmlString) {
                 }
                 if (node.nodeName === 'HR') {
                     return '---\n';
+                }
+                if (node.nodeName === 'IMG') {
+                    return imageToToken(node);
                 }
                 if (node.classList && node.classList.contains('miboton')) {
                     var btnText = node.textContent.trim();
