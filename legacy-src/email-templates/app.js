@@ -2327,6 +2327,17 @@ function parseEmailContentOnly(htmlString) {
     document.getElementById('emailContent').value = emailContent;
 }
 
+// Devuelve true si el elemento es (o contiene) el cuerpo del mensaje y no un pie de pagina.
+function footerIsEmailBody(doc, el) {
+    const contentArea = doc.querySelector('td[style*="padding:0 0 25px 0"]') ||
+                        doc.querySelector('td[style*="padding:40px 30px"]') ||
+                        doc.querySelector('.note') ||
+                        doc.querySelector('table[bgcolor="#ffffff"] td');
+    if (contentArea && (el === contentArea || el.contains(contentArea) || contentArea.contains(el))) return true;
+    if (el.querySelector('.miboton')) return true;
+    return /\{\{\s*(signer_name|sign_button|email_button|validate_button|dashboard_button|email_body|filename)\s*\}\}/.test(el.textContent || '');
+}
+
 // Footer del email: se lee del HTML de CADA template (el footer es propio de cada uno).
 // Antes de leer se limpian los campos, asi un template sin footer no hereda el de otro.
 function parseFooterFromDoc(doc) {
@@ -2370,6 +2381,10 @@ function parseFooterFromDoc(doc) {
             }
         }
     }
+
+    // Un footer nunca es el cuerpo del email: si lo detectado tiene el contenido (nombre del firmante,
+    // botones, el area de texto) es la tabla del mensaje y no un pie de pagina.
+    if (footerTd && footerIsEmailBody(doc, footerTd)) footerTd = null;
 
     if (footerTd) {
         const ftdStyle = footerTd.getAttribute('style') || '';
