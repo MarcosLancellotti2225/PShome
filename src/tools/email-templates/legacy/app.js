@@ -2,7 +2,7 @@
 // GENERADO por scripts/legacy/convert.mjs desde legacy-src/email-templates (ex repo HTMLgenerator) (index.html, styles.css, app.js) (JS). La lógica es la original.
 // Ruta base de la app (para archivos de public/, como docs/ o mapear.html).
 const __PSTOOLS_BASE__ = import.meta.env.BASE_URL;
-export const EXPOSED = ["normalizeTemplateName","buildSignbookHTML","getSignaturitUrl","getToken","apiCall","showView","goToDashboard","goToEditorNew","goToEditorExisting","connectAPI","disconnectAPI","showLoginError","hideLoginError","brandingDisplayName","configuredTemplateCount","getVisibleBrandings","setBrandingSort","setBrandingSearch","renderBrandingsPage","renderPagination","changePage","escapeHTML","renameBranding","duplicateBranding","loadTemplateFromAPI","setColorField","updateTemplateDropdownLabels","saveTemplateToAPI","editorWouldLose","showConfirmPushModal","closeConfirmPushModal","executeConfirmedPush","loadBrandingAppParams","collectBrandingAppParams","appendBrandingAppParams","objectToFormParams","createNewBranding","updateExistingBranding","hexToRgba","parseColor","copyCallbackSnippet","copyBrandingId","showToast","toggleCollapsible","renderVariablesInline","insertVariableInline","insertLogoVariable","renderVariables","updateVariableCount","addVariableFromModal","handleVariableKeyPress","insertVariableAtCursor","deleteVariable","openVariableModal","closeVariableModal","openPasteHTMLModal","closePasteHTMLModal","syncColorInputs","generateHTML","importHTMLFile","loadPastedHTML","buildStylePrefix","parseColorToHex","parseEmailContentOnly","imageToToken","parseImageToken","parseHTMLTemplate","loadPresetTemplate","updateBrandingPreview","isColorDark","wrapEmailSelection","insertListPrefix","insertLineBreak","applyLineStyle","wrapFooterSelection","insertHTMLTag","insertHTMLLink","updateTermsPreview","switchPreviewTab","switchEditorTab","updateEditorSectionsVisibility","updateSaveBar","refreshCurrentPreview","minifyHTML","getMobileCSS","toggleMobilePreview","renderPreviewInIframe","brandingNameToSend","originalTemplateHTML","isOriginalMode","currentEmailHTML","toggleOriginalPreview","openOriginalHtmlEditor","closeOriginalHtmlEditor","applyOriginalHtml","updatePreview","copyToClipboard","downloadHTML","resetToDefault","initEditorListeners","initApp","exportBranding","importBranding","handleImportBranding"];
+export const EXPOSED = ["normalizeTemplateName","buildSignbookHTML","getSignaturitUrl","getToken","apiCall","showView","goToDashboard","goToEditorNew","goToEditorExisting","connectAPI","disconnectAPI","showLoginError","hideLoginError","brandingDisplayName","configuredTemplateCount","getVisibleBrandings","setBrandingSort","setBrandingSearch","renderBrandingsPage","renderPagination","changePage","escapeHTML","renameBranding","duplicateBranding","loadTemplateFromAPI","setColorField","updateTemplateDropdownLabels","saveTemplateToAPI","editorWouldLose","showConfirmPushModal","closeConfirmPushModal","executeConfirmedPush","loadBrandingAppParams","collectBrandingAppParams","appendBrandingAppParams","objectToFormParams","createNewBranding","updateExistingBranding","hexToRgba","parseColor","copyCallbackSnippet","copyBrandingId","showToast","toggleCollapsible","renderVariablesInline","insertVariableInline","insertLogoVariable","renderVariables","updateVariableCount","addVariableFromModal","handleVariableKeyPress","insertVariableAtCursor","deleteVariable","openVariableModal","closeVariableModal","openPasteHTMLModal","closePasteHTMLModal","syncColorInputs","generateHTML","importHTMLFile","loadPastedHTML","buildStylePrefix","parseColorToHex","parseEmailContentOnly","footerIsEmailBody","parseFooterFromDoc","resetFooterFields","imageToToken","parseImageToken","parseHTMLTemplate","loadPresetTemplate","updateBrandingPreview","isColorDark","wrapEmailSelection","insertListPrefix","insertLineBreak","applyLineStyle","wrapFooterSelection","insertHTMLTag","insertHTMLLink","updateTermsPreview","switchPreviewTab","switchEditorTab","updateEditorSectionsVisibility","updateSaveBar","refreshCurrentPreview","minifyHTML","getMobileCSS","toggleMobilePreview","renderPreviewInIframe","brandingNameToSend","originalTemplateHTML","isOriginalMode","currentEmailHTML","toggleOriginalPreview","openOriginalHtmlEditor","closeOriginalHtmlEditor","applyOriginalHtml","updatePreview","copyToClipboard","downloadHTML","resetToDefault","initEditorListeners","initApp","exportBranding","importBranding","handleImportBranding"];
 
 export function mount() {
 // ══════════════════════════════════════════════
@@ -2334,6 +2334,199 @@ function parseEmailContentOnly(htmlString) {
     document.getElementById('emailContent').value = emailContent;
 }
 
+// Devuelve true si el elemento es (o contiene) el cuerpo del mensaje y no un pie de pagina.
+function footerIsEmailBody(doc, el) {
+    const contentArea = doc.querySelector('td[style*="padding:0 0 25px 0"]') ||
+                        doc.querySelector('td[style*="padding:40px 30px"]') ||
+                        doc.querySelector('.note') ||
+                        doc.querySelector('table[bgcolor="#ffffff"] td');
+    if (contentArea && (el === contentArea || el.contains(contentArea) || contentArea.contains(el))) return true;
+    if (el.querySelector('.miboton')) return true;
+    return /\{\{\s*(signer_name|sign_button|email_button|validate_button|dashboard_button|email_body|filename)\s*\}\}/.test(el.textContent || '');
+}
+
+// Footer del email: se lee del HTML de CADA template (el footer es propio de cada uno).
+// Antes de leer se limpian los campos, asi un template sin footer no hereda el de otro.
+function parseFooterFromDoc(doc) {
+    resetFooterFields();
+    const mainContainerTable = doc.querySelector('table[style*="width:800px"]');
+    let footerTd = null;
+    let footerWidthPercent = '100';
+
+    if (mainContainerTable) {
+        const allRows = mainContainerTable.querySelectorAll(':scope > tbody > tr, :scope > tr');
+        const lastRow = allRows.length > 0 ? allRows[allRows.length - 1] : null;
+
+        if (lastRow) {
+            const lastTd = lastRow.querySelector('td');
+            const lastTdStyle = lastTd ? (lastTd.getAttribute('style') || '') : '';
+
+            const nestedTable = lastTd ? lastTd.querySelector('table[align="center"]') : null;
+            if (nestedTable) {
+                const nestedStyle = nestedTable.getAttribute('style') || '';
+                const nestedWidthMatch = nestedStyle.match(/width:\s*(\d+)%/);
+                if (nestedWidthMatch) {
+                    footerWidthPercent = nestedWidthMatch[1];
+                }
+                footerTd = nestedTable.querySelector('td');
+            } else if (lastTdStyle.includes('background') && !lastTdStyle.includes('padding:30px 0 20px 0') && !lastTdStyle.includes('padding:0 0 25px 0')) {
+                footerTd = lastTd;
+            }
+        }
+    }
+
+    // External footer: look for last max-width:600px table with dark background
+    let externalFooterTableStyle = '';
+    if (!footerTd) {
+        const allMaxWidthTables = doc.querySelectorAll('table[style*="max-width:600px"]');
+        if (allMaxWidthTables.length > 1) {
+            const lastTable = allMaxWidthTables[allMaxWidthTables.length - 1];
+            const ltStyle = lastTable.getAttribute('style') || '';
+            if (ltStyle.includes('background')) {
+                footerTd = lastTable.querySelector('td');
+                externalFooterTableStyle = ltStyle;
+            }
+        }
+    }
+
+    // Un footer nunca es el cuerpo del email: si lo detectado tiene el contenido (nombre del firmante,
+    // botones, el area de texto) es la tabla del mensaje y no un pie de pagina.
+    if (footerTd && footerIsEmailBody(doc, footerTd)) footerTd = null;
+
+    if (footerTd) {
+        const ftdStyle = footerTd.getAttribute('style') || '';
+        const combinedFooterStyle = ftdStyle + ';' + externalFooterTableStyle;
+
+        document.getElementById('footerEnabled').value = 'yes';
+        const footerOpts = document.getElementById('footerOptions');
+        if (footerOpts) footerOpts.style.display = 'block';
+
+        document.getElementById('footerWidth').value = footerWidthPercent;
+        const footerWidthValue = document.getElementById('footerWidthValue');
+        if (footerWidthValue) footerWidthValue.textContent = footerWidthPercent + '%';
+
+        const ftBgMatch = combinedFooterStyle.match(/background(?:-color)?:\s*([^;]+)/);
+        if (ftBgMatch) {
+            const parsedFtBg = parseColor(ftBgMatch[1]);
+            if (parsedFtBg) {
+                document.getElementById('footerBgColor').value = parsedFtBg.hex;
+                document.getElementById('footerBgColorValue').value = parsedFtBg.hex;
+            }
+        }
+
+        const ftPadMatch = ftdStyle.match(/padding:\s*(\d+)px\s+(\d+)px\s+(\d+)px\s+(\d+)px/);
+        if (ftPadMatch) {
+            document.getElementById('footerPaddingTop').value = ftPadMatch[1];
+            document.getElementById('footerPaddingRight').value = ftPadMatch[2];
+            document.getElementById('footerPaddingBottom').value = ftPadMatch[3];
+            document.getElementById('footerPaddingLeft').value = ftPadMatch[4];
+        } else {
+            const ftPadMatch2 = ftdStyle.match(/padding:\s*(\d+)px\s+(\d+)px/);
+            if (ftPadMatch2) {
+                document.getElementById('footerPaddingTop').value = ftPadMatch2[1];
+                document.getElementById('footerPaddingRight').value = ftPadMatch2[2];
+                document.getElementById('footerPaddingBottom').value = ftPadMatch2[1];
+                document.getElementById('footerPaddingLeft').value = ftPadMatch2[2];
+            }
+        }
+
+        const ftBorderTopMatch = ftdStyle.match(/border-top:\s*(\d+)px solid ([^;]+)/);
+        const ftBorderRightMatch = ftdStyle.match(/border-right:\s*(\d+)px solid ([^;]+)/);
+        const ftBorderBottomMatch = ftdStyle.match(/border-bottom:\s*(\d+)px solid ([^;]+)/);
+        const ftBorderLeftMatch = ftdStyle.match(/border-left:\s*(\d+)px solid ([^;]+)/);
+
+        if (ftBorderTopMatch) document.getElementById('footerBorderTop').value = ftBorderTopMatch[1];
+        if (ftBorderRightMatch) document.getElementById('footerBorderRight').value = ftBorderRightMatch[1];
+        if (ftBorderBottomMatch) document.getElementById('footerBorderBottom').value = ftBorderBottomMatch[1];
+        if (ftBorderLeftMatch) document.getElementById('footerBorderLeft').value = ftBorderLeftMatch[1];
+
+        const borderColorSource = ftBorderTopMatch || ftBorderRightMatch || ftBorderBottomMatch || ftBorderLeftMatch;
+        if (borderColorSource) {
+            const parsedFtBdr = parseColor(borderColorSource[2]);
+            if (parsedFtBdr) {
+                document.getElementById('footerBorderColor').value = parsedFtBdr.hex;
+                document.getElementById('footerBorderColorValue').value = parsedFtBdr.hex;
+            }
+        }
+
+        const footerImg = footerTd.querySelector('img');
+        if (footerImg) {
+            const imgSrc = footerImg.getAttribute('src') || '';
+            if (imgSrc && !imgSrc.includes('data:image')) {
+                document.getElementById('footerImageUrl').value = imgSrc;
+            }
+            const imgStyle = footerImg.getAttribute('style') || '';
+            const imgWMatch = imgStyle.match(/width:\s*([^;]+)/);
+            if (imgWMatch) document.getElementById('footerImageWidth').value = imgWMatch[1].trim();
+            const imgHMatch = imgStyle.match(/height:\s*([^;]+)/);
+            if (imgHMatch) document.getElementById('footerImageHeight').value = imgHMatch[1].trim();
+        }
+
+        const footerPs = footerTd.querySelectorAll(':scope > p');
+        let footerText = '';
+        let firstFooterP = true;
+        const extractInlineFormatting = (el) => {
+            let r = '';
+            for (const ch of el.childNodes) {
+                if (ch.nodeType === Node.TEXT_NODE) { r += ch.textContent; }
+                else if (ch.nodeName === 'STRONG' || ch.nodeName === 'B') { r += '**' + extractInlineFormatting(ch) + '**'; }
+                else if (ch.nodeName === 'EM' || ch.nodeName === 'I') { r += '*' + extractInlineFormatting(ch) + '*'; }
+                else if (ch.nodeName === 'U') { r += '__' + extractInlineFormatting(ch) + '__'; }
+                else if (ch.nodeName === 'BR') { r += '\n'; }
+                else { r += extractInlineFormatting(ch); }
+            }
+            return r;
+        };
+        footerPs.forEach(p => {
+            if (!firstFooterP) footerText += '\n';
+            firstFooterP = false;
+            footerText += extractInlineFormatting(p).trim();
+
+            const pStyle = p.getAttribute('style') || '';
+            const ftColorMatch = pStyle.match(/(?<![a-z-])color:\s*([^;]+)/);
+            if (ftColorMatch) {
+                const parsedFtTxt = parseColor(ftColorMatch[1]);
+                if (parsedFtTxt) {
+                    document.getElementById('footerTextColor').value = parsedFtTxt.hex;
+                    document.getElementById('footerTextColorValue').value = parsedFtTxt.hex;
+                }
+            }
+            const ftFsMatch = pStyle.match(/font-size:\s*(\d+)px/);
+            if (ftFsMatch) document.getElementById('footerFontSize').value = ftFsMatch[1];
+            const ftLhMatch = pStyle.match(/line-height:\s*(\d+)px/);
+            if (ftLhMatch) document.getElementById('footerLineHeight').value = ftLhMatch[1];
+            const ftAlignMatch = pStyle.match(/text-align:\s*(\w+)/);
+            if (ftAlignMatch) document.getElementById('footerTextAlign').value = ftAlignMatch[1];
+        });
+        document.getElementById('footerContent').value = footerText;
+
+        // Social links from footer
+        const footerLinks = footerTd.querySelectorAll('a[href]');
+        footerLinks.forEach(a => {
+            const href = a.getAttribute('href') || '';
+            if (href.includes('linkedin.com')) document.getElementById('footerLinkedin').value = href;
+            else if (href.includes('x.com') || href.includes('twitter.com')) document.getElementById('footerTwitter').value = href;
+            else if (href.includes('instagram.com')) document.getElementById('footerInstagram').value = href;
+            else if (href.includes('facebook.com')) document.getElementById('footerFacebook').value = href;
+        });
+
+        return true;
+    } else {
+        document.getElementById('footerEnabled').value = 'no';
+        const footerOpts = document.getElementById('footerOptions');
+        if (footerOpts) footerOpts.style.display = 'none';
+    }
+    return false;
+}
+
+function resetFooterFields() {
+    document.getElementById('footerContent').value = '';
+    document.getElementById('footerImageUrl').value = '';
+    ['footerLinkedin', 'footerTwitter', 'footerInstagram', 'footerFacebook'].forEach(id => {
+        document.getElementById(id).value = '';
+    });
+}
+
 // Imagenes dentro del cuerpo del email: se escriben como una linea  [img: URL | ancho | alto]
 // (el ancho y el alto son opcionales). El logo de arriba tiene su propio campo y no se repite aca.
 function imageToToken(node) {
@@ -2773,169 +2966,7 @@ function parseHTMLTemplate(htmlString) {
     // The footer is the last <tr> in the main container table, after the content row.
     // It can be a direct <td> with background or a nested centered table.
     // Footer detection: first try inside main 800px table, then external sibling tables
-    const mainContainerTable = doc.querySelector('table[style*="width:800px"]');
-    let footerTd = null;
-    let footerWidthPercent = '100';
-
-    if (mainContainerTable) {
-        const allRows = mainContainerTable.querySelectorAll(':scope > tbody > tr, :scope > tr');
-        const lastRow = allRows.length > 0 ? allRows[allRows.length - 1] : null;
-
-        if (lastRow) {
-            const lastTd = lastRow.querySelector('td');
-            const lastTdStyle = lastTd ? (lastTd.getAttribute('style') || '') : '';
-
-            const nestedTable = lastTd ? lastTd.querySelector('table[align="center"]') : null;
-            if (nestedTable) {
-                const nestedStyle = nestedTable.getAttribute('style') || '';
-                const nestedWidthMatch = nestedStyle.match(/width:\s*(\d+)%/);
-                if (nestedWidthMatch) {
-                    footerWidthPercent = nestedWidthMatch[1];
-                }
-                footerTd = nestedTable.querySelector('td');
-            } else if (lastTdStyle.includes('background') && !lastTdStyle.includes('padding:30px 0 20px 0') && !lastTdStyle.includes('padding:0 0 25px 0')) {
-                footerTd = lastTd;
-            }
-        }
-    }
-
-    // External footer: look for last max-width:600px table with dark background
-    let externalFooterTableStyle = '';
-    if (!footerTd) {
-        const allMaxWidthTables = doc.querySelectorAll('table[style*="max-width:600px"]');
-        if (allMaxWidthTables.length > 1) {
-            const lastTable = allMaxWidthTables[allMaxWidthTables.length - 1];
-            const ltStyle = lastTable.getAttribute('style') || '';
-            if (ltStyle.includes('background')) {
-                footerTd = lastTable.querySelector('td');
-                externalFooterTableStyle = ltStyle;
-            }
-        }
-    }
-
-    if (footerTd) {
-        const ftdStyle = footerTd.getAttribute('style') || '';
-        const combinedFooterStyle = ftdStyle + ';' + externalFooterTableStyle;
-
-        document.getElementById('footerEnabled').value = 'yes';
-        const footerOpts = document.getElementById('footerOptions');
-        if (footerOpts) footerOpts.style.display = 'block';
-
-        document.getElementById('footerWidth').value = footerWidthPercent;
-        const footerWidthValue = document.getElementById('footerWidthValue');
-        if (footerWidthValue) footerWidthValue.textContent = footerWidthPercent + '%';
-
-        const ftBgMatch = combinedFooterStyle.match(/background(?:-color)?:\s*([^;]+)/);
-        if (ftBgMatch) {
-            const parsedFtBg = parseColor(ftBgMatch[1]);
-            if (parsedFtBg) {
-                document.getElementById('footerBgColor').value = parsedFtBg.hex;
-                document.getElementById('footerBgColorValue').value = parsedFtBg.hex;
-            }
-        }
-
-        const ftPadMatch = ftdStyle.match(/padding:\s*(\d+)px\s+(\d+)px\s+(\d+)px\s+(\d+)px/);
-        if (ftPadMatch) {
-            document.getElementById('footerPaddingTop').value = ftPadMatch[1];
-            document.getElementById('footerPaddingRight').value = ftPadMatch[2];
-            document.getElementById('footerPaddingBottom').value = ftPadMatch[3];
-            document.getElementById('footerPaddingLeft').value = ftPadMatch[4];
-        } else {
-            const ftPadMatch2 = ftdStyle.match(/padding:\s*(\d+)px\s+(\d+)px/);
-            if (ftPadMatch2) {
-                document.getElementById('footerPaddingTop').value = ftPadMatch2[1];
-                document.getElementById('footerPaddingRight').value = ftPadMatch2[2];
-                document.getElementById('footerPaddingBottom').value = ftPadMatch2[1];
-                document.getElementById('footerPaddingLeft').value = ftPadMatch2[2];
-            }
-        }
-
-        const ftBorderTopMatch = ftdStyle.match(/border-top:\s*(\d+)px solid ([^;]+)/);
-        const ftBorderRightMatch = ftdStyle.match(/border-right:\s*(\d+)px solid ([^;]+)/);
-        const ftBorderBottomMatch = ftdStyle.match(/border-bottom:\s*(\d+)px solid ([^;]+)/);
-        const ftBorderLeftMatch = ftdStyle.match(/border-left:\s*(\d+)px solid ([^;]+)/);
-
-        if (ftBorderTopMatch) document.getElementById('footerBorderTop').value = ftBorderTopMatch[1];
-        if (ftBorderRightMatch) document.getElementById('footerBorderRight').value = ftBorderRightMatch[1];
-        if (ftBorderBottomMatch) document.getElementById('footerBorderBottom').value = ftBorderBottomMatch[1];
-        if (ftBorderLeftMatch) document.getElementById('footerBorderLeft').value = ftBorderLeftMatch[1];
-
-        const borderColorSource = ftBorderTopMatch || ftBorderRightMatch || ftBorderBottomMatch || ftBorderLeftMatch;
-        if (borderColorSource) {
-            const parsedFtBdr = parseColor(borderColorSource[2]);
-            if (parsedFtBdr) {
-                document.getElementById('footerBorderColor').value = parsedFtBdr.hex;
-                document.getElementById('footerBorderColorValue').value = parsedFtBdr.hex;
-            }
-        }
-
-        const footerImg = footerTd.querySelector('img');
-        if (footerImg) {
-            const imgSrc = footerImg.getAttribute('src') || '';
-            if (imgSrc && !imgSrc.includes('data:image')) {
-                document.getElementById('footerImageUrl').value = imgSrc;
-            }
-            const imgStyle = footerImg.getAttribute('style') || '';
-            const imgWMatch = imgStyle.match(/width:\s*([^;]+)/);
-            if (imgWMatch) document.getElementById('footerImageWidth').value = imgWMatch[1].trim();
-            const imgHMatch = imgStyle.match(/height:\s*([^;]+)/);
-            if (imgHMatch) document.getElementById('footerImageHeight').value = imgHMatch[1].trim();
-        }
-
-        const footerPs = footerTd.querySelectorAll(':scope > p');
-        let footerText = '';
-        let firstFooterP = true;
-        const extractInlineFormatting = (el) => {
-            let r = '';
-            for (const ch of el.childNodes) {
-                if (ch.nodeType === Node.TEXT_NODE) { r += ch.textContent; }
-                else if (ch.nodeName === 'STRONG' || ch.nodeName === 'B') { r += '**' + extractInlineFormatting(ch) + '**'; }
-                else if (ch.nodeName === 'EM' || ch.nodeName === 'I') { r += '*' + extractInlineFormatting(ch) + '*'; }
-                else if (ch.nodeName === 'U') { r += '__' + extractInlineFormatting(ch) + '__'; }
-                else if (ch.nodeName === 'BR') { r += '\n'; }
-                else { r += extractInlineFormatting(ch); }
-            }
-            return r;
-        };
-        footerPs.forEach(p => {
-            if (!firstFooterP) footerText += '\n';
-            firstFooterP = false;
-            footerText += extractInlineFormatting(p).trim();
-
-            const pStyle = p.getAttribute('style') || '';
-            const ftColorMatch = pStyle.match(/(?<![a-z-])color:\s*([^;]+)/);
-            if (ftColorMatch) {
-                const parsedFtTxt = parseColor(ftColorMatch[1]);
-                if (parsedFtTxt) {
-                    document.getElementById('footerTextColor').value = parsedFtTxt.hex;
-                    document.getElementById('footerTextColorValue').value = parsedFtTxt.hex;
-                }
-            }
-            const ftFsMatch = pStyle.match(/font-size:\s*(\d+)px/);
-            if (ftFsMatch) document.getElementById('footerFontSize').value = ftFsMatch[1];
-            const ftLhMatch = pStyle.match(/line-height:\s*(\d+)px/);
-            if (ftLhMatch) document.getElementById('footerLineHeight').value = ftLhMatch[1];
-            const ftAlignMatch = pStyle.match(/text-align:\s*(\w+)/);
-            if (ftAlignMatch) document.getElementById('footerTextAlign').value = ftAlignMatch[1];
-        });
-        document.getElementById('footerContent').value = footerText;
-
-        // Social links from footer
-        const footerLinks = footerTd.querySelectorAll('a[href]');
-        footerLinks.forEach(a => {
-            const href = a.getAttribute('href') || '';
-            if (href.includes('linkedin.com')) document.getElementById('footerLinkedin').value = href;
-            else if (href.includes('x.com') || href.includes('twitter.com')) document.getElementById('footerTwitter').value = href;
-            else if (href.includes('instagram.com')) document.getElementById('footerInstagram').value = href;
-            else if (href.includes('facebook.com')) document.getElementById('footerFacebook').value = href;
-        });
-
-        extractedSomething = true;
-    } else {
-        document.getElementById('footerEnabled').value = 'no';
-        const footerOpts = document.getElementById('footerOptions');
-        if (footerOpts) footerOpts.style.display = 'none';
-    }
+    if (parseFooterFromDoc(doc)) extractedSomething = true;
 
     if (!extractedSomething) {
         showToast('No se pudo extraer informacion - Edita manualmente');
@@ -3816,6 +3847,7 @@ function initEditorListeners() {
             try {
                 // Parsear solo el contenido del email, no resetear estilos
                 parseEmailContentOnly(templateHTML);
+                parseFooterFromDoc(new DOMParser().parseFromString(templateHTML, 'text/html'));
             } catch (e) {
                 document.getElementById('emailContent').value = '';
             }
@@ -3824,6 +3856,10 @@ function initEditorListeners() {
         } else {
             // Template vacío - solo limpiar textarea, mantener estilos
             document.getElementById('emailContent').value = '';
+            resetFooterFields();
+            document.getElementById('footerEnabled').value = 'no';
+            const footerOptsNew = document.getElementById('footerOptions');
+            if (footerOptsNew) footerOptsNew.style.display = 'none';
             updatePreview();
             showToast('Template "' + newType + '" — nuevo (sin contenido previo)');
         }
@@ -4088,7 +4124,7 @@ queueMicrotask(initApp); /* antes: DOMContentLoaded */
 ;
   // Las funciones que usan los botones viven en window. Si dos herramientas comparten un nombre,
   // la que está en pantalla vuelve a ponerlas al reaparecer (LegacyTool llama a lo que devuelve mount).
-  const __exposed = { normalizeTemplateName, buildSignbookHTML, getSignaturitUrl, getToken, apiCall, showView, goToDashboard, goToEditorNew, goToEditorExisting, connectAPI, disconnectAPI, showLoginError, hideLoginError, brandingDisplayName, configuredTemplateCount, getVisibleBrandings, setBrandingSort, setBrandingSearch, renderBrandingsPage, renderPagination, changePage, escapeHTML, renameBranding, duplicateBranding, loadTemplateFromAPI, setColorField, updateTemplateDropdownLabels, saveTemplateToAPI, editorWouldLose, showConfirmPushModal, closeConfirmPushModal, executeConfirmedPush, loadBrandingAppParams, collectBrandingAppParams, appendBrandingAppParams, objectToFormParams, createNewBranding, updateExistingBranding, hexToRgba, parseColor, copyCallbackSnippet, copyBrandingId, showToast, toggleCollapsible, renderVariablesInline, insertVariableInline, insertLogoVariable, renderVariables, updateVariableCount, addVariableFromModal, handleVariableKeyPress, insertVariableAtCursor, deleteVariable, openVariableModal, closeVariableModal, openPasteHTMLModal, closePasteHTMLModal, syncColorInputs, generateHTML, importHTMLFile, loadPastedHTML, buildStylePrefix, parseColorToHex, parseEmailContentOnly, imageToToken, parseImageToken, parseHTMLTemplate, loadPresetTemplate, updateBrandingPreview, isColorDark, wrapEmailSelection, insertListPrefix, insertLineBreak, applyLineStyle, wrapFooterSelection, insertHTMLTag, insertHTMLLink, updateTermsPreview, switchPreviewTab, switchEditorTab, updateEditorSectionsVisibility, updateSaveBar, refreshCurrentPreview, minifyHTML, getMobileCSS, toggleMobilePreview, renderPreviewInIframe, brandingNameToSend, originalTemplateHTML, isOriginalMode, currentEmailHTML, toggleOriginalPreview, openOriginalHtmlEditor, closeOriginalHtmlEditor, applyOriginalHtml, updatePreview, copyToClipboard, downloadHTML, resetToDefault, initEditorListeners, initApp, exportBranding, importBranding, handleImportBranding };
+  const __exposed = { normalizeTemplateName, buildSignbookHTML, getSignaturitUrl, getToken, apiCall, showView, goToDashboard, goToEditorNew, goToEditorExisting, connectAPI, disconnectAPI, showLoginError, hideLoginError, brandingDisplayName, configuredTemplateCount, getVisibleBrandings, setBrandingSort, setBrandingSearch, renderBrandingsPage, renderPagination, changePage, escapeHTML, renameBranding, duplicateBranding, loadTemplateFromAPI, setColorField, updateTemplateDropdownLabels, saveTemplateToAPI, editorWouldLose, showConfirmPushModal, closeConfirmPushModal, executeConfirmedPush, loadBrandingAppParams, collectBrandingAppParams, appendBrandingAppParams, objectToFormParams, createNewBranding, updateExistingBranding, hexToRgba, parseColor, copyCallbackSnippet, copyBrandingId, showToast, toggleCollapsible, renderVariablesInline, insertVariableInline, insertLogoVariable, renderVariables, updateVariableCount, addVariableFromModal, handleVariableKeyPress, insertVariableAtCursor, deleteVariable, openVariableModal, closeVariableModal, openPasteHTMLModal, closePasteHTMLModal, syncColorInputs, generateHTML, importHTMLFile, loadPastedHTML, buildStylePrefix, parseColorToHex, parseEmailContentOnly, footerIsEmailBody, parseFooterFromDoc, resetFooterFields, imageToToken, parseImageToken, parseHTMLTemplate, loadPresetTemplate, updateBrandingPreview, isColorDark, wrapEmailSelection, insertListPrefix, insertLineBreak, applyLineStyle, wrapFooterSelection, insertHTMLTag, insertHTMLLink, updateTermsPreview, switchPreviewTab, switchEditorTab, updateEditorSectionsVisibility, updateSaveBar, refreshCurrentPreview, minifyHTML, getMobileCSS, toggleMobilePreview, renderPreviewInIframe, brandingNameToSend, originalTemplateHTML, isOriginalMode, currentEmailHTML, toggleOriginalPreview, openOriginalHtmlEditor, closeOriginalHtmlEditor, applyOriginalHtml, updatePreview, copyToClipboard, downloadHTML, resetToDefault, initEditorListeners, initApp, exportBranding, importBranding, handleImportBranding };
   Object.assign(window, __exposed);
   return () => Object.assign(window, __exposed);
 }
